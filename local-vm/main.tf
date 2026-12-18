@@ -1,5 +1,5 @@
-# Yerel (macOS / Apple Silicon) sürüm: libvirt + QEMU, HVF hızlandırma, aarch64 Ubuntu 24.04.
-# Hocanın demo'sundaki vm/main.tf ile aynı yapı; macOS farkları yorumlarda açıklandı.
+# Local version (macOS / Apple Silicon): libvirt + QEMU, HVF acceleration, aarch64 Ubuntu 24.04.
+# Same structure as vm/main.tf in the instructor's demo; macOS differences are explained in comments.
 
 terraform {
   required_providers {
@@ -15,7 +15,7 @@ terraform {
 }
 
 variable "base_image" {
-  description = "Ubuntu cloud imajı (yerel yol veya URL). Apple Silicon için arm64 olmalı."
+  description = "Ubuntu cloud image (local path or URL). Must be arm64 on Apple Silicon."
   type        = string
   default     = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img"
 }
@@ -27,13 +27,13 @@ variable "ssh_public_key_path" {
 }
 
 variable "ssh_host_port" {
-  description = "Mac'te VM'in 22 portuna yönlenen port"
+  description = "Port on the Mac forwarded to port 22 in the VM"
   type        = number
   default     = 2222
 }
 
 variable "http_host_port" {
-  description = "Mac'te VM'deki nginx'e (8080) yönlenen port"
+  description = "Port on the Mac forwarded to nginx (8080) in the VM"
   type        = number
   default     = 8088
 }
@@ -43,14 +43,14 @@ variable "brew_prefix" {
   default = "/opt/homebrew"
 }
 
-# macOS'ta libvirt sistem değil kullanıcı (session) modunda çalışır (Homebrew servisi).
-# Provider'ın Go istemcisi varsayılan olarak /var/run/libvirt/libvirt-sock'a bağlanmaya
-# çalıştığı için session soketini açıkça veriyoruz.
+# On macOS libvirt runs in user (session) mode, not system mode (Homebrew service).
+# The provider's Go client tries /var/run/libvirt/libvirt-sock by default,
+# so we pass the session socket explicitly.
 provider "libvirt" {
   uri = "qemu:///session?socket=${pathexpand("~/.cache/libvirt/libvirt-sock")}"
 }
 
-# Session modunda hazır "default" havuz yok, kendimiz oluşturuyoruz.
+# Session mode has no "default" pool, so we create our own.
 resource "libvirt_pool" "iac" {
   name = "iac-homework"
   type = "dir"
@@ -92,7 +92,7 @@ resource "libvirt_cloudinit_disk" "init" {
 
 resource "libvirt_domain" "vm1" {
   name     = "vm1"
-  type     = "hvf" # macOS Hypervisor.framework (Linux'taki kvm'in karşılığı)
+  type     = "hvf" # macOS Hypervisor.framework (the equivalent of kvm on Linux)
   arch     = "aarch64"
   machine  = "virt"
   emulator = "${var.brew_prefix}/bin/qemu-system-aarch64"
@@ -110,9 +110,9 @@ resource "libvirt_domain" "vm1" {
     volume_id = libvirt_volume.disk.id
   }
 
-  # macOS'ta libvirt'in NAT ağı (virbr0 / "default" network) yok, bu yüzden
-  # network_interface yerine QEMU user-mode ağı + port yönlendirme kullanıyoruz
-  # (bkz. domain.xsl). VM'e 127.0.0.1:<port> üzerinden erişilir.
+  # macOS has no libvirt NAT network (virbr0 / "default" network), so instead of
+  # network_interface we use QEMU user-mode networking + port forwarding
+  # (see domain.xsl). The VM is reached via 127.0.0.1:<port>.
   xml {
     xslt = templatefile("${path.module}/domain.xsl", {
       ssh_port  = var.ssh_host_port
@@ -126,7 +126,7 @@ resource "libvirt_domain" "vm1" {
   }
 }
 
-# Ansible envanterini otomatik üret
+# Generate the Ansible inventory automatically
 resource "local_file" "inventory" {
   filename        = "${path.module}/../ansible-playbooks/inventory-local.ini"
   file_permission = "0644"

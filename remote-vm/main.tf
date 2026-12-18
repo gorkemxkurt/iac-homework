@@ -1,5 +1,5 @@
-# Hocanın sunucusu için sürüm (demo'daki remote-vm/main.tf ile aynı yapı).
-# Önce SSH tüneli açılmalı (README'ye bakın):
+# Version for the instructor's server (same structure as remote-vm/main.tf in the demo).
+# Open the SSH tunnel first (see README):
 #   ssh -N -L 16509:/var/run/libvirt/libvirt-sock -J jump@168.113.195.7 student@10.10.0.17
 
 terraform {
@@ -16,13 +16,13 @@ terraform {
 }
 
 variable "vm_name" {
-  description = "Sunucu ortak; başka öğrencilerle çakışmaması için kendine özgü bir ad ver"
+  description = "The server is shared; use a unique name so it does not clash with other students"
   type        = string
   default     = "gorkem-vm1"
 }
 
 variable "ssh_public_key_path" {
-  description = "Hocaya gönderdiğin SSH public key"
+  description = "The SSH public key you sent to the instructor"
   type        = string
   default     = "~/.ssh/id_ed25519.pub"
 }
@@ -33,7 +33,7 @@ variable "ssh_private_key_path" {
 }
 
 variable "jump_hosts" {
-  description = "VM'e ulaşmak için atlanacak hostlar (ProxyJump)"
+  description = "Jump hosts used to reach the VM (ProxyJump)"
   type        = string
   default     = "jump@168.113.195.7,student@10.10.0.17"
 }
@@ -42,7 +42,7 @@ provider "libvirt" {
   uri = "qemu+tcp://localhost:16509/system"
 }
 
-# Hocanın sunucusunda hazır duran temel imajın üzerine disk
+# Disk based on the base image already present on the instructor's server
 resource "libvirt_volume" "disk" {
   name             = "${var.vm_name}.qcow2"
   pool             = "default"
@@ -91,7 +91,7 @@ locals {
   vm_ip = libvirt_domain.vm1.network_interface[0].addresses[0]
 }
 
-# Ansible envanterini otomatik üret (VM'e jump host'lar üzerinden bağlanılır)
+# Generate the Ansible inventory automatically (the VM is reached through jump hosts)
 resource "local_file" "inventory" {
   filename        = "${path.module}/../ansible-playbooks/inventory-remote.ini"
   file_permission = "0644"

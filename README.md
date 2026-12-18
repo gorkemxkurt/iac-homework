@@ -1,18 +1,18 @@
-# IaC Ödevi: Terraform ile VM + Ansible ile nginx
+# IaC Homework: a VM with Terraform + nginx with Ansible
 
-Ödev (25 puan):
+Assignment (25 points):
 
-1. Bir VM oluşturan **Terraform** manifest'i (libvirt): [`local-vm/main.tf`](local-vm/main.tf), [`remote-vm/main.tf`](remote-vm/main.tf)
-2. VM'e **nginx** kurup bir HTML sayfası yayınlayan **Ansible** playbook'u: [`ansible-playbooks/nginx.yaml`](ansible-playbooks/nginx.yaml)
+1. A **Terraform** manifest that creates a VM (libvirt): [`local-vm/main.tf`](local-vm/main.tf), [`remote-vm/main.tf`](remote-vm/main.tf)
+2. An **Ansible** playbook that installs **nginx** in the VM and serves an HTML page: [`ansible-playbooks/nginx.yaml`](ansible-playbooks/nginx.yaml)
 
-Yapı hocanın demo repo'sunu ([yulyaaamih/iac-demo](https://github.com/yulyaaamih/iac-demo)) izliyor: aynı provider (`dmacvicar/libvirt 0.8.3`), aynı kaynaklar (`libvirt_volume` → `libvirt_cloudinit_disk` → `libvirt_domain`) ve aynı nginx playbook'u (site 8080 portunda, `templates/index.html` + `templates/site.conf`).
+The structure follows the instructor's demo repo ([yulyaaamih/iac-demo](https://github.com/yulyaaamih/iac-demo)): the same provider (`dmacvicar/libvirt 0.8.3`), the same resources (`libvirt_volume` → `libvirt_cloudinit_disk` → `libvirt_domain`) and the same nginx playbook (site on port 8080, `templates/index.html` + `templates/site.conf`).
 
 ```
 .
-├── local-vm/              # Mac'te (Apple Silicon) yerel libvirt + QEMU/HVF  ← çalıştırıldı ve doğrulandı
+├── local-vm/              # local libvirt + QEMU/HVF on a Mac (Apple Silicon)  ← run and verified
 │   ├── main.tf
-│   └── domain.xsl         # domain XML'ini macOS'a uyarlayan XSLT
-├── remote-vm/             # Hocanın sunucusu (SSH tüneli + qemu+tcp), demo'daki remote-vm ile aynı
+│   └── domain.xsl         # XSLT that adapts the domain XML to macOS
+├── remote-vm/             # instructor's server (SSH tunnel + qemu+tcp), same as remote-vm in the demo
 │   └── main.tf
 └── ansible-playbooks/
     ├── ansible.cfg
@@ -20,37 +20,37 @@ Yapı hocanın demo repo'sunu ([yulyaaamih/iac-demo](https://github.com/yulyaaam
     └── templates/{index.html,site.conf}
 ```
 
-Ansible envanteri (`inventory-local.ini` / `inventory-remote.ini`) elle yazılmıyor: `terraform apply` VM'in adresiyle birlikte kendisi üretiyor.
+The Ansible inventory (`inventory-local.ini` / `inventory-remote.ini`) is not written by hand: `terraform apply` generates it with the VM's address.
 
-## Ortam
+## Environment
 
 | | |
 |---|---|
-| Makine | macOS 27, Apple Silicon (arm64) |
+| Machine | macOS 27, Apple Silicon (arm64) |
 | Terraform | v1.17.3, provider `dmacvicar/libvirt` v0.8.3, `hashicorp/local` v2.9.1 |
-| libvirt / QEMU | 12.10.0 / 11.2.0 (Homebrew), hızlandırma: HVF |
+| libvirt / QEMU | 12.10.0 / 11.2.0 (Homebrew), acceleration: HVF |
 | Ansible | ansible-core 2.22.1 |
 | VM | Ubuntu 24.04 (noble) arm64 cloud image, 2 vCPU, 2 GB RAM, 10 GB disk |
 
-## macOS'ta libvirt: neler farklı?
+## libvirt on macOS: what is different?
 
-Demo'daki `vm/main.tf` Linux + KVM için yazılmış. Mac'te libvirt/QEMU çalışıyor ama birkaç fark var; hepsi `local-vm/` içinde çözüldü:
+The demo's `vm/main.tf` is written for Linux + KVM. libvirt/QEMU works on a Mac, but there are a few differences; all of them are handled in `local-vm/`:
 
-| Sorun | Çözüm |
+| Problem | Solution |
 |---|---|
-| Mac'te KVM yok | `type = "hvf"` (macOS Hypervisor.framework), `arch = "aarch64"`, `machine = "virt"`, UEFI firmware |
-| amd64 imajı Apple Silicon'da çok yavaş (emülasyon) | `noble-server-cloudimg-arm64.img` |
-| libvirt kullanıcı (session) modunda çalışıyor, provider varsayılan olarak `/var/run/libvirt/libvirt-sock`'a bağlanmaya çalışıyor | `uri = "qemu:///session?socket=~/.cache/libvirt/libvirt-sock"` |
-| Session modunda `default` storage pool yok | Terraform `libvirt_pool` ile kendi pool'unu (`local-vm/pool/`) oluşturuyor |
-| macOS'ta libvirt'in NAT ağı (`virbr0`, `default` network) yok, `wait_for_lease` çalışmaz | QEMU user-mode ağı + port yönlendirme: Mac `127.0.0.1:2222` → VM `22`, `127.0.0.1:8088` → VM `8080` (`domain.xsl`) |
-| HVF yalnızca GICv3 destekliyor (`HVF does not support GICv2 emulation`) | `domain.xsl` → `<gic version="3"/>` |
-| aarch64 `virt` makinesinde IDE yok, cloud-init CD'si takılamıyor | `domain.xsl` → CD'yi virtio-scsi'ye taşıyor |
+| No KVM on a Mac | `type = "hvf"` (macOS Hypervisor.framework), `arch = "aarch64"`, `machine = "virt"`, UEFI firmware |
+| The amd64 image is very slow on Apple Silicon (emulation) | `noble-server-cloudimg-arm64.img` |
+| libvirt runs in user (session) mode, but the provider tries `/var/run/libvirt/libvirt-sock` by default | `uri = "qemu:///session?socket=~/.cache/libvirt/libvirt-sock"` |
+| Session mode has no `default` storage pool | Terraform creates its own pool (`local-vm/pool/`) with `libvirt_pool` |
+| macOS has no libvirt NAT network (`virbr0`, `default` network), so `wait_for_lease` does not work | QEMU user-mode networking + port forwarding: Mac `127.0.0.1:2222` → VM `22`, `127.0.0.1:8088` → VM `8080` (`domain.xsl`) |
+| HVF only supports GICv3 (`HVF does not support GICv2 emulation`) | `domain.xsl` → `<gic version="3"/>` |
+| The aarch64 `virt` machine has no IDE, so the cloud-init CD cannot be attached | `domain.xsl` → moves the CD to virtio-scsi |
 
-> Not: 8080 Mac'te başka bir iş (k3d) tarafından kullanıldığı için host tarafında 8088 kullanıldı. VM içinde nginx demo'daki gibi 8080'de.
+> Note: port 8080 on the Mac is used by another job (k3d), so the host side uses 8088. Inside the VM, nginx listens on 8080 as in the demo.
 
-## A) Yerel çalıştırma (Mac, Apple Silicon)
+## A) Running locally (Mac, Apple Silicon)
 
-### 1. Kurulum
+### 1. Install
 
 ```bash
 brew tap hashicorp/tap
@@ -58,19 +58,19 @@ brew install hashicorp/tap/terraform ansible libvirt qemu cdrtools
 brew services start libvirt
 ```
 
-`cdrtools` (mkisofs) provider'ın cloud-init ISO'sunu üretmesi için gerekli (demo README'sindeki gibi).
+`cdrtools` (mkisofs) is needed by the provider to build the cloud-init ISO (as in the demo README).
 
-### 2. SSH anahtarı
+### 2. SSH key
 
-VM'e bağlanmak için projeye özel bir anahtar (git'e girmez, `.gitignore`'da):
+A project-only key for connecting to the VM (not committed, it is in `.gitignore`):
 
 ```bash
 mkdir -p .ssh && ssh-keygen -t ed25519 -N "" -f .ssh/id_ed25519
 ```
 
-### 3. (İsteğe bağlı) Ubuntu imajını önceden indir
+### 3. (Optional) Download the Ubuntu image in advance
 
-`base_image` değişkeni varsayılan olarak imajı internetten indirir. Her `apply`'da tekrar indirmemek için bir kez indirip yerel yolu verebilirsiniz:
+By default the `base_image` variable downloads the image from the internet. To avoid downloading it on every `apply`, download it once and pass the local path:
 
 ```bash
 mkdir -p images
@@ -86,7 +86,7 @@ terraform init
 terraform apply -var base_image=$PWD/../images/noble-server-cloudimg-arm64.img
 ```
 
-Gerçek çıktı (kısaltılmış):
+Real output (shortened):
 
 ```
 libvirt_pool.iac: Creating...
@@ -122,7 +122,7 @@ $ virsh -c qemu:///session dumpxml vm1 | grep -E "domain type|gic|hostfwd"
     <qemu:arg value='user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8088-:8080'/>
 ```
 
-VM ~10 saniyede SSH'ye hazır oluyor (`ssh -i .ssh/id_ed25519 -p 2222 ubuntu@127.0.0.1`).
+The VM is ready for SSH in about 10 seconds (`ssh -i .ssh/id_ed25519 -p 2222 ubuntu@127.0.0.1`).
 
 ### 5. `ansible-playbook` → nginx
 
@@ -131,7 +131,7 @@ cd ../ansible-playbooks
 ansible-playbook nginx.yaml        # ansible.cfg → inventory-local.ini
 ```
 
-Gerçek çıktı:
+Real output:
 
 ```
 TASK [Gathering Facts] *********************************************************
@@ -165,14 +165,14 @@ PLAY RECAP *********************************************************************
 vm1                        : ok=12   changed=6    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
 ```
 
-İkinci çalıştırma hiçbir şeyi değiştirmiyor (idempotent):
+A second run changes nothing (idempotent):
 
 ```
 PLAY RECAP *********************************************************************
 vm1                        : ok=10   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
 ```
 
-### 6. `curl` → HTML sayfası
+### 6. `curl` → HTML page
 
 ```
 $ curl -i http://localhost:8088
@@ -200,7 +200,7 @@ Content-Length: 384
 </html>
 ```
 
-### 7. Temizlik
+### 7. Cleanup
 
 ```bash
 cd local-vm
@@ -213,67 +213,67 @@ libvirt_domain.vm1: Destroying... [id=c54e1559-9ea0-4ea2-acea-ce2c508ba4f5]
 Destroy complete! Resources: 6 destroyed.
 ```
 
-İsterseniz libvirt servisini de durdurun ve indirilen imajı silin:
+Optionally, stop the libvirt service and delete the downloaded image:
 
 ```bash
 brew services stop libvirt
 rm -rf images/
 ```
 
-## B) Hocanın sunucusunda çalıştırma
+## B) Running on the instructor's server
 
-[`remote-vm/main.tf`](remote-vm/main.tf) demo'daki `remote-vm` ile aynı: libvirt'e SSH tüneli üzerinden `qemu+tcp://localhost:16509/system` ile bağlanıyor, sunucuda hazır duran `ubuntu-noble.qcow2` imajını taban alıyor ve `default` NAT ağını kullanıyor. Farklar:
+[`remote-vm/main.tf`](remote-vm/main.tf) is the same as `remote-vm` in the demo: it connects to libvirt through an SSH tunnel with `qemu+tcp://localhost:16509/system`, uses the `ubuntu-noble.qcow2` image already on the server as its base, and uses the `default` NAT network. Differences:
 
-- Sunucu ortak olduğu için VM, disk ve ISO adları `vm_name` değişkeninden geliyor (varsayılan `gorkem-vm1`); başka öğrencilerin `vm1`'i ile çakışmaz.
-- Ansible envanteri (`inventory-remote.ini`) VM'in DHCP IP'si ve jump host'larla otomatik üretiliyor.
+- The server is shared, so the VM, disk and ISO names come from the `vm_name` variable (default `gorkem-vm1`); they do not clash with other students' `vm1`.
+- The Ansible inventory (`inventory-remote.ini`) is generated automatically with the VM's DHCP IP and the jump hosts.
 
-### 1. SSH anahtarını hocaya gönder
+### 1. Send your SSH key to the instructor
 
 ```bash
-ssh-keygen -t ed25519            # ~/.ssh/id_ed25519 yoksa
-cat ~/.ssh/id_ed25519.pub        # bu satırı hocaya özel mesajla gönder
+ssh-keygen -t ed25519            # if ~/.ssh/id_ed25519 does not exist
+cat ~/.ssh/id_ed25519.pub        # send this line to the instructor in a private message
 ```
 
-Yalnızca `.pub` (public) dosyası gönderilir; private key asla paylaşılmaz.
+Only the `.pub` (public) file is sent; the private key is never shared.
 
-### 2. libvirt'e tünel aç (ayrı terminalde açık kalsın)
+### 2. Open a tunnel to libvirt (keep it open in a separate terminal)
 
 ```bash
 ssh -N -L 16509:/var/run/libvirt/libvirt-sock -J jump@168.113.195.7 student@10.10.0.17
 ```
 
-### 3. VM'i oluştur
+### 3. Create the VM
 
 ```bash
 cd remote-vm
 terraform init
-terraform apply                  # istersen: -var vm_name=<adin>-vm1
-terraform output                 # ip ve nginx_tunnel komutu
+terraform apply                  # optional: -var vm_name=<yourname>-vm1
+terraform output                 # ip and the nginx_tunnel command
 ```
 
-### 4. nginx'i kur
+### 4. Install nginx
 
 ```bash
 cd ../ansible-playbooks
 ansible-playbook -i inventory-remote.ini nginx.yaml
 ```
 
-### 5. Sayfayı kontrol et
+### 5. Check the page
 
 ```bash
-# terraform output nginx_tunnel komutunu ayrı terminalde çalıştır, ör.:
+# run the terraform output nginx_tunnel command in a separate terminal, e.g.:
 ssh -N -L 8088:<VM_IP>:8080 -J jump@168.113.195.7 student@10.10.0.17
 curl http://localhost:8088
 ```
 
-### 6. Temizlik
+### 6. Cleanup
 
 ```bash
 cd remote-vm && terraform destroy
 ```
 
-> Hocanın sunucusuna erişim (public key'in eklenmesi) olmadan bu sürüm çalıştırılamadığı için yalnızca `terraform validate` ile doğrulandı (`Success! The configuration is valid.`); kaynak tanımları demo'daki çalışan `remote-vm` ile birebir aynı.
+> This version cannot be run without access to the instructor's server (the public key must be added first), so it was only checked with `terraform validate` (`Success! The configuration is valid.`). The resource definitions are the same as the working `remote-vm` in the demo.
 
-## Güvenlik
+## Security
 
-`.gitignore` şunları dışarıda tutar: `*.tfstate*`, `.terraform/`, `*.tfvars`, `.ssh/` ve `id_*` anahtarları, indirilen imajlar (`images/`), VM diskleri (`local-vm/pool/`) ve üretilen envanter dosyaları. Repoda şifre yok: VM'e yalnızca SSH anahtarı ile girilir (cloud-init `ssh_authorized_keys`).
+`.gitignore` keeps these out of git: `*.tfstate*`, `.terraform/`, `*.tfvars`, `.ssh/` and `id_*` keys, downloaded images (`images/`), VM disks (`local-vm/pool/`) and generated inventory files. There are no passwords in the repo: the VM is accessed only with an SSH key (cloud-init `ssh_authorized_keys`).

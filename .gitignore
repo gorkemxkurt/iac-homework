@@ -5,12 +5,12 @@
 *.tfvars
 crash.log
 
-# Sırlar / anahtarlar
+# Secrets / keys
 .ssh/
 *.pem
 id_*
 
-# Büyük / üretilen dosyalar
+# Large / generated files
 images/
 local-vm/pool/
 ansible-playbooks/inventory-local.ini

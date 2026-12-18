@@ -1,0 +1,19 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Sırlar / anahtarlar
+.ssh/
+*.pem
+id_*
+
+# Büyük / üretilen dosyalar
+images/
+local-vm/pool/
+ansible-playbooks/inventory-local.ini
+ansible-playbooks/inventory-remote.ini
+.DS_Store
+.logs/

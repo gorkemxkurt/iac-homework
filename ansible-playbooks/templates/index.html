@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <title>{{ site_title }}</title>
+</head>
+<body>
+  <h1>{{ site_title }}</h1>
+  <p>Bu sayfa Terraform ile oluşturulan VM'e Ansible ile kuruldu.</p>
+  <ul>
+    <li>Host: {{ ansible_facts["hostname"] }}</li>
+    <li>OS: {{ ansible_facts["distribution"] }} {{ ansible_facts["distribution_version"] }} ({{ ansible_facts["architecture"] }})</li>
+    <li>nginx portu: {{ site_port }}</li>
+  </ul>
+</body>
+</html>

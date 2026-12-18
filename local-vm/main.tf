@@ -35,7 +35,7 @@ variable "ssh_host_port" {
 variable "http_host_port" {
   description = "Port on the Mac forwarded to nginx (8080) in the VM"
   type        = number
-  default     = 8088
+  default     = 8188
 }
 
 variable "brew_prefix" {

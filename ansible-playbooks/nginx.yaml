@@ -6,7 +6,7 @@
   vars:
     site_name: demo
     site_port: 8080
-    site_title: "IaC ödevi: Terraform + Ansible + nginx"
+    site_title: "IaC homework: Terraform + Ansible + nginx"
     site_root: /var/www/demo
 
   pre_tasks:
@@ -72,7 +72,7 @@
 
     - name: Show site URL
       ansible.builtin.debug:
-        msg: "VM içi: http://{{ ansible_facts['default_ipv4']['address'] | default(inventory_hostname) }}:{{ site_port }} | Mac'ten: {{ public_url | default('-') }}"
+        msg: "Inside VM: http://{{ ansible_facts['default_ipv4']['address'] | default(inventory_hostname) }}:{{ site_port }} | From Mac: {{ public_url | default('-') }}"
 
   handlers:
     - name: Validate nginx config

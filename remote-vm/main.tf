@@ -100,7 +100,7 @@ resource "local_file" "inventory" {
     ${var.vm_name} ansible_host=${local.vm_ip} ansible_user=ubuntu ansible_ssh_private_key_file=${pathexpand(var.ssh_private_key_path)} ansible_ssh_common_args='-J ${var.jump_hosts} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 
     [webservers:vars]
-    public_url=http://localhost:8088
+    public_url=http://localhost:8188
   EOF
 }
 
@@ -109,5 +109,5 @@ output "ip" {
 }
 
 output "nginx_tunnel" {
-  value = "ssh -N -L 8088:${local.vm_ip}:8080 -J jump@168.113.195.7 student@10.10.0.17"
+  value = "ssh -N -L 8188:${local.vm_ip}:8080 -J jump@168.113.195.7 student@10.10.0.17"
 }

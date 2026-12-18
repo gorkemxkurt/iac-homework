@@ -42,11 +42,11 @@ The demo's `vm/main.tf` is written for Linux + KVM. libvirt/QEMU works on a Mac,
 | The amd64 image is very slow on Apple Silicon (emulation) | `noble-server-cloudimg-arm64.img` |
 | libvirt runs in user (session) mode, but the provider tries `/var/run/libvirt/libvirt-sock` by default | `uri = "qemu:///session?socket=~/.cache/libvirt/libvirt-sock"` |
 | Session mode has no `default` storage pool | Terraform creates its own pool (`local-vm/pool/`) with `libvirt_pool` |
-| macOS has no libvirt NAT network (`virbr0`, `default` network), so `wait_for_lease` does not work | QEMU user-mode networking + port forwarding: Mac `127.0.0.1:2222` → VM `22`, `127.0.0.1:8088` → VM `8080` (`domain.xsl`) |
+| macOS has no libvirt NAT network (`virbr0`, `default` network), so `wait_for_lease` does not work | QEMU user-mode networking + port forwarding: Mac `127.0.0.1:2222` → VM `22`, `127.0.0.1:8188` → VM `8080` (`domain.xsl`) |
 | HVF only supports GICv3 (`HVF does not support GICv2 emulation`) | `domain.xsl` → `<gic version="3"/>` |
 | The aarch64 `virt` machine has no IDE, so the cloud-init CD cannot be attached | `domain.xsl` → moves the CD to virtio-scsi |
 
-> Note: port 8080 on the Mac is used by another job (k3d), so the host side uses 8088. Inside the VM, nginx listens on 8080 as in the demo.
+> Note: ports 8080 and 8088 on the Mac are used by other jobs (k3d, another VM), so the host side uses 8188. Inside the VM, nginx listens on 8080 as in the demo.
 
 ## A) Running locally (Mac, Apple Silicon)
 
@@ -89,40 +89,40 @@ terraform apply -var base_image=$PWD/../images/noble-server-cloudimg-arm64.img
 Real output (shortened):
 
 ```
-libvirt_pool.iac: Creating...
 local_file.inventory: Creating...
-local_file.inventory: Creation complete after 0s [id=1e16029c35b9196cfaa9a814475a16f77dc44de0]
-libvirt_pool.iac: Creation complete after 0s [id=d008e2fc-7d22-4676-8f6e-2d539a895e36]
+libvirt_pool.iac: Creating...
+local_file.inventory: Creation complete after 0s [id=d5e550fa7097918ec9620c4dfd2d2cedefa66137]
+libvirt_pool.iac: Creation complete after 0s [id=6a5d5bda-df07-49bf-8a14-380ad60f0a18]
 libvirt_cloudinit_disk.init: Creating...
 libvirt_volume.base: Creating...
 libvirt_volume.base: Creation complete after 1s [id=/Users/gorkem/iac-homework/local-vm/pool/ubuntu-noble-arm64-base.qcow2]
-libvirt_cloudinit_disk.init: Creation complete after 1s [id=/Users/gorkem/iac-homework/local-vm/pool/vm1-init.iso;a22c069c-417e-4060-93a5-94f39d560019]
+libvirt_cloudinit_disk.init: Creation complete after 1s [id=/Users/gorkem/iac-homework/local-vm/pool/vm1-init.iso;f5f5ed7a-d40a-48eb-bef3-8b55c3085504]
 libvirt_volume.disk: Creating...
 libvirt_volume.disk: Creation complete after 0s [id=/Users/gorkem/iac-homework/local-vm/pool/vm1.qcow2]
 libvirt_domain.vm1: Creating...
-libvirt_domain.vm1: Creation complete after 1s [id=c54e1559-9ea0-4ea2-acea-ce2c508ba4f5]
+libvirt_domain.vm1: Creation complete after 0s [id=82637bee-2378-497c-b7a1-531829f38cb8]
 
 Apply complete! Resources: 6 added, 0 changed, 0 destroyed.
 
 Outputs:
 
 ssh = "ssh -i ../.ssh/id_ed25519 -p 2222 ubuntu@127.0.0.1"
-url = "http://localhost:8088"
+url = "http://localhost:8188"
 ```
 
 ```
 $ virsh -c qemu:///session list --all
  Id   Name   State
 ----------------------
- 4    vm1    running
+ 6    vm1    running
 
 $ virsh -c qemu:///session dumpxml vm1 | grep -E "domain type|gic|hostfwd"
-<domain type='hvf' id='4' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
+<domain type='hvf' id='6' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'>
     <gic version='3'/>
-    <qemu:arg value='user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8088-:8080'/>
+    <qemu:arg value='user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:8188-:8080'/>
 ```
 
-The VM is ready for SSH in about 10 seconds (`ssh -i .ssh/id_ed25519 -p 2222 ubuntu@127.0.0.1`).
+The VM is ready for SSH in about 15 seconds (`ssh -i .ssh/id_ed25519 -p 2222 ubuntu@127.0.0.1`).
 
 ### 5. `ansible-playbook` → nginx
 
@@ -150,6 +150,7 @@ TASK [Deploy nginx site config] ************************************************
 changed: [vm1]
 TASK [Enable site] *************************************************************
 changed: [vm1]
+TASK [Apply pending handlers] **************************************************
 RUNNING HANDLER [Validate nginx config] ****************************************
 ok: [vm1]
 RUNNING HANDLER [Reload nginx service] *****************************************
@@ -158,7 +159,7 @@ TASK [Check that site responds] ************************************************
 ok: [vm1]
 TASK [Show site URL] ***********************************************************
 ok: [vm1] => {
-    "msg": "VM içi: http://10.0.2.15:8080 | Mac'ten: http://localhost:8088"
+    "msg": "Inside VM: http://10.0.2.15:8080 | From Mac: http://localhost:8188"
 }
 
 PLAY RECAP *********************************************************************
@@ -175,26 +176,30 @@ vm1                        : ok=10   changed=0    unreachable=0    failed=0    s
 ### 6. `curl` → HTML page
 
 ```
-$ curl -i http://localhost:8088
+$ curl -i http://localhost:8188
 HTTP/1.1 200 OK
 Server: nginx/1.24.0 (Ubuntu)
-Date: Fri, 18 Dec 2026 11:21:02 GMT
+Date: Fri, 18 Dec 2026 11:57:45 GMT
 Content-Type: text/html
-Content-Length: 384
+Content-Length: 391
+Last-Modified: Fri, 18 Dec 2026 11:57:38 GMT
+Connection: keep-alive
+ETag: "6b251fb2-187"
+Accept-Ranges: bytes
 
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>IaC ödevi: Terraform + Ansible + nginx</title>
+  <title>IaC homework: Terraform + Ansible + nginx</title>
 </head>
 <body>
-  <h1>IaC ödevi: Terraform + Ansible + nginx</h1>
-  <p>Bu sayfa Terraform ile oluşturulan VM'e Ansible ile kuruldu.</p>
+  <h1>IaC homework: Terraform + Ansible + nginx</h1>
+  <p>This page was deployed by Ansible to a VM created with Terraform.</p>
   <ul>
     <li>Host: vm1</li>
     <li>OS: Ubuntu 24.04 (aarch64)</li>
-    <li>nginx portu: 8080</li>
+    <li>nginx port: 8080</li>
   </ul>
 </body>
 </html>
@@ -208,8 +213,12 @@ terraform destroy -var base_image=$PWD/../images/noble-server-cloudimg-arm64.img
 ```
 
 ```
-libvirt_domain.vm1: Destroying... [id=c54e1559-9ea0-4ea2-acea-ce2c508ba4f5]
-...
+local_file.inventory: Destroying... [id=d5e550fa7097918ec9620c4dfd2d2cedefa66137]
+libvirt_domain.vm1: Destroying... [id=82637bee-2378-497c-b7a1-531829f38cb8]
+libvirt_cloudinit_disk.init: Destroying... [id=/Users/gorkem/iac-homework/local-vm/pool/vm1-init.iso;f5f5ed7a-d40a-48eb-bef3-8b55c3085504]
+libvirt_volume.disk: Destroying... [id=/Users/gorkem/iac-homework/local-vm/pool/vm1.qcow2]
+libvirt_volume.base: Destroying... [id=/Users/gorkem/iac-homework/local-vm/pool/ubuntu-noble-arm64-base.qcow2]
+libvirt_pool.iac: Destroying... [id=6a5d5bda-df07-49bf-8a14-380ad60f0a18]
 Destroy complete! Resources: 6 destroyed.
 ```
 
@@ -262,8 +271,8 @@ ansible-playbook -i inventory-remote.ini nginx.yaml
 
 ```bash
 # run the terraform output nginx_tunnel command in a separate terminal, e.g.:
-ssh -N -L 8088:<VM_IP>:8080 -J jump@168.113.195.7 student@10.10.0.17
-curl http://localhost:8088
+ssh -N -L 8188:<VM_IP>:8080 -J jump@168.113.195.7 student@10.10.0.17
+curl http://localhost:8188
 ```
 
 ### 6. Cleanup
